@@ -1,0 +1,2 @@
+import {Link} from 'react-router-dom';
+export default function Logo(){return <Link className="logo" to="/" aria-label="CodeInsight home"><svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><rect x="2" y="2" width="32" height="32" rx="9" fill="#6366f1"/><path d="m14 12-6 6 6 6m8-12 6 6-6 6m-2-16-4 20" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg><span>Code<span className="accent">Insight</span></span></Link>}

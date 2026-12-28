@@ -1,0 +1,1 @@
+export default function PageHeader({eyebrow,title,description,actions}){return <header className="dash-title-row"><div>{eyebrow&&<span className="kicker">{eyebrow}</span>}<h1>{title}</h1>{description&&<p className="page-description">{description}</p>}</div>{actions}</header>}

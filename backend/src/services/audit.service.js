@@ -1,0 +1,1 @@
+import AdminAuditLog from '../models/AdminAuditLog.js';export async function audit({administratorId,action,targetType,targetId,status='success',description=''}){return AdminAuditLog.create({administratorId,action,targetType,targetId,status,description:String(description).replace(/password|token|secret|key/gi,'[redacted]').slice(0,500)})}

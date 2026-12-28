@@ -1,0 +1,5 @@
+import { ApiError } from '../utils/ApiError.js';
+export function parseGitHubUrl(input){if(typeof input!=='string'||input.length>300)throw new ApiError(400,'Enter a valid public GitHub repository URL');let url;try{url=new URL(input)}catch{throw new ApiError(400,'Enter a valid public GitHub repository URL')}
+if(url.protocol!=='https:'||url.hostname!=='github.com'||url.port||url.username||url.password||url.search||url.hash||/%/.test(url.pathname))throw new ApiError(400,'Only direct HTTPS github.com repository URLs are supported');
+const parts=url.pathname.split('/').filter(Boolean);if(parts.length!==2)throw new ApiError(400,'Enter a repository URL with owner and name');const [owner,raw]=parts;const repo=raw.endsWith('.git')?raw.slice(0,-4):raw;
+if(!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(owner)||!repo||repo.length>100||repo==='.'||repo==='..'||!/^[A-Za-z0-9._-]+$/.test(repo))throw new ApiError(400,'Invalid GitHub owner or repository name');return {owner,repo,url:`https://github.com/${owner}/${repo}`};}

@@ -1,0 +1,1 @@
+import {Router} from 'express';import {requireAuth} from '../middleware/auth.middleware.js';import {asyncHandler} from '../utils/asyncHandler.js';import {preview} from '../controllers/github.controller.js';const r=Router();r.use(requireAuth);r.post('/preview',asyncHandler(preview));export default r;

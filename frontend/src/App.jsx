@@ -1,0 +1,24 @@
+import {lazy,Suspense} from 'react';import {BrowserRouter,Routes,Route} from 'react-router-dom';import {Toaster} from 'react-hot-toast';import {AuthProvider} from './context/AuthContext';import {ThemeProvider} from './context/ThemeContext';import {GuestOnly,RequireAdmin,RequireAuth} from './components/Guard';import Landing from './pages/Landing';import {Login,Register} from './pages/AuthPages';import DashboardLayout from './layouts/DashboardLayout';const repositoryPages=()=>import('./pages/RepositoryPages');
+const analysisPages=()=>import('./pages/AnalysisPages');
+const accountPages=()=>import('./pages/DashboardPages');
+const adminPages=()=>import('./pages/AdminOperationalPages');
+const NotFound=lazy(()=>accountPages().then(m=>({default:m.NotFound})));
+const DashboardHome=lazy(()=>import('./pages/DashboardHome'));
+const RunAnalysis=lazy(()=>import('./pages/AnalysisProgressPage'));
+const CompareReportsAdvanced=lazy(()=>import('./pages/CompareReportsAdvanced'));
+const AdminPage=lazy(()=>import('./pages/AdminPage'));
+const AdminLayout=lazy(()=>import('./layouts/AdminLayout'));
+const AdminUsersPage=lazy(()=>import('./pages/AdminUsersPage'));
+const ImportRepository=lazy(()=>repositoryPages().then(m=>({default:m.ImportRepository})));
+const MyRepositories=lazy(()=>repositoryPages().then(m=>({default:m.MyRepositories})));
+const RepositoryDetails=lazy(()=>repositoryPages().then(m=>({default:m.RepositoryDetails})));
+const AnalysisHistory=lazy(()=>analysisPages().then(m=>({default:m.AnalysisHistory})));
+const AnalysisResult=lazy(()=>analysisPages().then(m=>({default:m.AnalysisResult})));
+const Profile=lazy(()=>accountPages().then(m=>({default:m.Profile})));
+const SettingsPage=lazy(()=>accountPages().then(m=>({default:m.SettingsPage})));
+const AdminRepositoriesPage=lazy(()=>adminPages().then(m=>({default:m.AdminRepositoriesPage})));
+const AdminAnalysesPage=lazy(()=>adminPages().then(m=>({default:m.AdminAnalysesPage})));
+const AdminSystemHealthPage=lazy(()=>adminPages().then(m=>({default:m.AdminSystemHealthPage})));
+const AdminAIUsagePage=lazy(()=>adminPages().then(m=>({default:m.AdminAIUsagePage})));
+const AdminActivityLogsPage=lazy(()=>adminPages().then(m=>({default:m.AdminActivityLogsPage})));
+export default function App(){return <BrowserRouter><ThemeProvider><AuthProvider><Suspense fallback={<div className="center" role="status">Loading...</div>}><Routes><Route path="/" element={<Landing/>}/><Route path="/login" element={<GuestOnly><Login/></GuestOnly>}/><Route path="/register" element={<GuestOnly><Register/></GuestOnly>}/><Route path="/dashboard" element={<RequireAuth><DashboardLayout/></RequireAuth>}><Route index element={<DashboardHome/>}/><Route path="analyze" element={<ImportRepository/>}/><Route path="repositories" element={<MyRepositories/>}/><Route path="repositories/:id" element={<RepositoryDetails/>}/><Route path="history" element={<AnalysisHistory key="history"/>}/><Route path="analysis/run/:id" element={<RunAnalysis/>}/><Route path="analysis/:id" element={<AnalysisResult/>}/><Route path="reports" element={<AnalysisHistory key="reports" reportsOnly/>}/><Route path="compare" element={<CompareReportsAdvanced/>}/><Route path="profile" element={<Profile/>}/><Route path="settings" element={<SettingsPage/>}/></Route><Route path="/dashboard/admin" element={<RequireAuth><RequireAdmin><AdminLayout/></RequireAdmin></RequireAuth>}><Route index element={<AdminPage/>}/><Route path="users" element={<AdminUsersPage/>}/><Route path="analyses" element={<AdminAnalysesPage/>}/><Route path="repositories" element={<AdminRepositoriesPage/>}/><Route path="system-health" element={<AdminSystemHealthPage/>}/><Route path="activity-logs" element={<AdminActivityLogsPage/>}/><Route path="ai-usage" element={<AdminAIUsagePage/>}/></Route><Route path="*" element={<NotFound/>}/></Routes><Toaster position="top-right" toastOptions={{style:{background:'#1e293b',color:'#f8fafc'}}}/></Suspense></AuthProvider></ThemeProvider></BrowserRouter>}

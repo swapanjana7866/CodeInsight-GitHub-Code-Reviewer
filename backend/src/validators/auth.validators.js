@@ -1,0 +1,5 @@
+import { ApiError } from '../utils/ApiError.js';
+export function text(value, field, min=1, max=120) { if(typeof value!=='string'||value.trim().length<min||value.trim().length>max) throw new ApiError(400,`${field} must be ${min}-${max} characters`); return value.trim(); }
+export function email(value) { const v=text(value,'Email',3,254).toLowerCase(); if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw new ApiError(400,'Enter a valid email address'); return v; }
+export function password(value) { if(typeof value!=='string'||value.length<12||Buffer.byteLength(value,'utf8')>72||!/[a-z]/.test(value)||!/[A-Z]/.test(value)||!/[0-9]/.test(value)||!/[^A-Za-z0-9]/.test(value)) throw new ApiError(400,'Password needs at least 12 characters with upper, lower, number and symbol, and at most 72 UTF-8 bytes'); return value; }
+export function bodyKeys(body,allowed) { if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!allowed.includes(k))) throw new ApiError(400,'Unexpected request fields'); }

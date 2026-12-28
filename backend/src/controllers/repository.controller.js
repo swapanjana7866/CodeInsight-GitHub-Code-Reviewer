@@ -1,0 +1,20 @@
+import mongoose from 'mongoose';import Repository from '../models/Repository.js';import Analysis from '../models/Analysis.js';import Report from '../models/Report.js';import {fetchMetadata,fetchBranches,githubGet,inspectBranch} from '../services/github.service.js';import {bodyKeys} from '../validators/auth.validators.js';import {ApiError} from '../utils/ApiError.js';import {apiResponse} from '../utils/ApiResponse.js';
+const owned=(req)=>{if(!mongoose.isValidObjectId(req.params.id))throw new ApiError(400,'Invalid repository ID');return {_id:req.params.id,userId:req.user._id}};
+export async function importRepository(req,res){bodyKeys(req.body,['url']);const data=await fetchMetadata(req.body.url);const duplicate=await Repository.exists({userId:req.user._id,githubId:data.githubId});if(duplicate)throw new ApiError(409,'Repository already imported');const repo=await Repository.create({...data,userId:req.user._id});res.status(201).json(apiResponse(repo,'Repository imported'));}
+export async function listRepositories(req,res){const page=Math.max(1,Math.min(10000,Number.parseInt(req.query.page,10)||1)),limit=12;const filter={userId:req.user._id};if(typeof req.query.search==='string'&&req.query.search.trim()){const safe=req.query.search.trim().slice(0,100).replace(/[^A-Za-z0-9 _.-]/g,'');filter.repositoryName={$regex:safe,$options:'i'}}if(typeof req.query.language==='string'&&/^[A-Za-z+#. ]{1,40}$/.test(req.query.language))filter.primaryLanguage=req.query.language;const sort=req.query.sort==='stars'?{stars:-1,_id:-1}:{createdAt:-1,_id:-1};const [items,total]=await Promise.all([Repository.find(filter).sort(sort).skip((page-1)*limit).limit(limit).lean(),Repository.countDocuments(filter)]);res.json(apiResponse({items,total,page,pages:Math.max(1,Math.ceil(total/limit))}));}
+export async function getRepository(req,res){const repo=await Repository.findOne(owned(req)).lean();if(!repo)throw new ApiError(404,'Repository not found');res.json(apiResponse(repo));}
+export async function branches(req,res){
+ const repo=await Repository.findOne(owned(req)).lean();
+ if(!repo) throw new ApiError(404,'Repository not found');
+ const signal=AbortSignal.timeout(45000);
+ res.json(apiResponse(await fetchBranches(repo.repositoryUrl,path=>githubGet(path,undefined,signal))));
+}
+export async function tree(req,res){
+ const repo=await Repository.findOne(owned(req)).lean();
+ if(!repo) throw new ApiError(404,'Repository not found');
+ const signal=AbortSignal.timeout(45000);
+ res.json(apiResponse(await inspectBranch(repo.repositoryUrl,req.query.branch,path=>githubGet(path,undefined,signal))));
+}
+export async function refresh(req,res){const repo=await Repository.findOne(owned(req));if(!repo)throw new ApiError(404,'Repository not found');const data=await fetchMetadata(repo.repositoryUrl,githubGet,true);for(const [key,value] of Object.entries(data))repo[key]=value;await repo.save();res.json(apiResponse(repo,'Repository refreshed'));}
+export async function bookmark(req,res){bodyKeys(req.body,['bookmarked']);if(typeof req.body.bookmarked!=='boolean')throw new ApiError(400,'bookmarked must be a boolean');const repo=await Repository.findOneAndUpdate(owned(req),{bookmarked:req.body.bookmarked},{new:true,runValidators:true});if(!repo)throw new ApiError(404,'Repository not found');res.json(apiResponse(repo));}
+export async function remove(req,res){const filter=owned(req);const session=await mongoose.startSession();try{await session.withTransaction(async()=>{const repo=await Repository.findOne(filter).session(session);if(!repo)throw new ApiError(404,'Repository not found');const ids=await Analysis.find({userId:req.user._id,repositoryId:repo._id}).distinct('_id').session(session);await Report.deleteMany({userId:req.user._id,analysisId:{$in:ids}}).session(session);await Analysis.deleteMany({userId:req.user._id,repositoryId:repo._id}).session(session);await Repository.deleteOne(filter).session(session)});res.json(apiResponse(null,'Repository removed from CodeInsight'))}finally{await session.endSession()}}
