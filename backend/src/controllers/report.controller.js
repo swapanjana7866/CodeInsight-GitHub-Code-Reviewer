@@ -1,7 +1,40 @@
 import mongoose from 'mongoose';import PDFDocument from 'pdfkit';import Analysis from '../models/Analysis.js';import Report from '../models/Report.js';import {ApiError} from '../utils/ApiError.js';import {compareFindings} from '../services/findingDiff.service.js';
+import {parseGitHubUrl} from '../validators/github.validators.js';
+import {githubGet} from '../services/github.service.js';
+
+async function authenticatedGitHubLogin(){
+ if(!process.env.GITHUB_TOKEN?.trim()) return 'Unavailable';
+ try {
+  const account=await githubGet('/user',undefined,AbortSignal.timeout(2500));
+  if(typeof account?.login==='string'&&account.login.trim()) return account.login;
+ } catch (error) {
+  if(!(error instanceof ApiError)) throw error;
+ }
+ return 'Unavailable';
+}
 function ids(req){if(!mongoose.isValidObjectId(req.params.id))throw new ApiError(400,'Invalid analysis ID');return {_id:req.params.id,userId:req.user._id}}
 export async function json(req,res){const a=await Analysis.findOne(ids(req)).populate('repositoryId','repositoryName repositoryUrl owner').lean();if(!a)throw new ApiError(404,'Analysis not found');const r=await Report.findOne({analysisId:a._id,userId:req.user._id}).lean();if(!r)throw new ApiError(404,'Report not found');res.setHeader('Content-Disposition',`attachment; filename="codeinsight-${a._id}.json"`);res.json({analysis:a,report:r});}
-export async function pdf(req,res){const a=await Analysis.findOne(ids(req)).populate('repositoryId','repositoryName repositoryUrl owner').lean();if(!a)throw new ApiError(404,'Analysis not found');const r=await Report.findOne({analysisId:a._id,userId:req.user._id}).lean();if(!r)throw new ApiError(404,'Report not found');res.setHeader('Content-Type','application/pdf');res.setHeader('Content-Disposition',`attachment; filename="codeinsight-${a._id}.pdf"`);const doc=new PDFDocument({margin:48});doc.pipe(res);doc.fontSize(22).fillColor('#3949ab').text('CodeInsight');doc.fillColor('#111').fontSize(16).text(`${a.repositoryId?.owner}/${a.repositoryId?.repositoryName}`);if(r.branch??a.branch)doc.fontSize(9).text(`Branch: ${r.branch??a.branch}`);doc.fontSize(9).text(`Commit: ${a.commitSHA||'Unavailable'} | Created: ${a.createdAt.toISOString()}`);doc.moveDown().fontSize(13).text(`Quality score: ${r.overallScore==null?'Unavailable':r.overallScore+'/100'}`);doc.fontSize(10).text(`Status: ${a.status} | Coverage: ${r.coverage?.percentage==null?'Unavailable':r.coverage.percentage+'%'} | Scoring: ${r.scoreVersion}`);doc.moveDown().fontSize(13).text('Category scores');Object.entries(r.categoryScores||{}).forEach(([k,v])=>doc.fontSize(10).text(`${k}: ${v==null?'Unavailable':v}`));const evidence={
+export async function pdf(req,res){const a=await Analysis.findOne(ids(req)).populate('repositoryId','repositoryName repositoryUrl owner').lean();if(!a)throw new ApiError(404,'Analysis not found');const r=await Report.findOne({analysisId:a._id,userId:req.user._id}).lean();if(!r)throw new ApiError(404,'Report not found');
+ const repository=a.repositoryId;
+ const repositoryName=repository?.owner&&repository?.repositoryName
+  ? `${repository.owner}/${repository.repositoryName}`
+  : r.repositoryName||'Repository unavailable';
+ let repositoryUrl='Unavailable';
+ try {
+  repositoryUrl=parseGitHubUrl(repository?.repositoryUrl).url;
+ } catch (error) {
+  if(!(error instanceof ApiError)) throw error;
+ }
+ const githubLogin=await authenticatedGitHubLogin();
+ res.setHeader('Content-Type','application/pdf');
+ res.setHeader('Content-Disposition',`attachment; filename="codeinsight-${a._id}.pdf"`);
+ const doc=new PDFDocument({margin:48});
+ doc.pipe(res);
+ doc.fontSize(22).fillColor('#3949ab').text('CodeInsight');
+ doc.fillColor('#111').fontSize(16).text(`Repository: ${repositoryName}`);
+ doc.fontSize(10).text(`GitHub link: ${repositoryUrl}`);
+ doc.fontSize(10).text(`GitHub username: ${githubLogin}`);
+if(r.branch??a.branch)doc.fontSize(9).text(`Branch: ${r.branch??a.branch}`);doc.fontSize(9).text(`Commit: ${a.commitSHA||'Unavailable'} | Created: ${a.createdAt.toISOString()}`);doc.moveDown().fontSize(13).text(`Quality score: ${r.overallScore==null?'Unavailable':r.overallScore+'/100'}`);doc.fontSize(10).text(`Status: ${a.status} | Coverage: ${r.coverage?.percentage==null?'Unavailable':r.coverage.percentage+'%'} | Scoring: ${r.scoreVersion}`);doc.moveDown().fontSize(13).text('Category scores');Object.entries(r.categoryScores||{}).forEach(([k,v])=>doc.fontSize(10).text(`${k}: ${v==null?'Unavailable':v}`));const evidence={
  'Supported files':r.coverage?.supportedFiles,
  'Downloaded files':r.coverage?.downloadedFiles,
  'Analyzed files':r.coverage?.analyzedFiles,
