@@ -2,7 +2,7 @@
 
 CodeInsight imports public GitHub repositories and statically reviews JavaScript, JSX, and Python. It stores coverage, findings, and deterministic quality scores in MongoDB. The React workspace provides repository browsing, analysis progress, report history, report comparison, PDF and JSON exports, and local rule-based explanations.
 
-Gemini integration is on hold. The static analysis and reporting workflow runs independently.
+The static analysis and reporting workflow runs independently. The report UI can display a previously cached Gemini review. New Gemini requests are disabled by default and live Gemini is outside local verification.
 
 ## Run locally on Windows
 
@@ -43,7 +43,7 @@ Open http://localhost:5173. The launcher checks Flask at http://127.0.0.1:5001/h
 
 1. Sign in, open **Import repository**, and enter a direct public GitHub repository URL.
 2. Preview and import the repository, then open its details to browse the file tree or refresh GitHub metadata.
-3. Select **Run Analysis** and **Start analysis**. The progress URL retains the job ID and can reconnect after a reload.
+3. Select a branch, check the commit and file exclusions, then select **Run Analysis** and **Start analysis**. The backend validates downloaded source before creating the job. The progress URL can reconnect to a running job after a reload.
 4. Open the completed report to review coverage, category scores, finding details, and local explanations. Use **Your reports** for saved reports or choose two runs from the same repository in **Compare reports**.
 
 The collector limits a run to 100 supported files, 200 KB per file, and 5 MB in total. The JavaScript worker uses application-owned rules, and the Python service uses AST, Radon, and Pyflakes. The analyzers inspect source without executing it. Reports store findings and metrics without storing entire source files. A score requires sufficient measured coverage and available category weights. Coverage, failures, and limitations are shown in the report. Comparisons suppress score deltas when coverage or score versions make the result unreliable.
@@ -104,7 +104,7 @@ flowchart LR
 | Express | `ANALYSIS_SERVICE_URL` | Local Flask service base URL. |
 | Express and Flask | `ANALYSIS_SERVICE_KEY` | Shared private key authenticating analysis requests. |
 | Express | `GITHUB_TOKEN` | Optional server-side credential for GitHub API quota. |
-| Express | `GEMINI_API_KEY` | Optional existing Gemini credential. New reviews are paused in the UI. |
+| Express | `ENABLE_GEMINI_REVIEWS`, `GEMINI_API_KEY` | Optional server-side opt-in and credential for new Gemini API reviews. The browser shows cached reviews independently. |
 | Flask | `PORT` | Local Python service port. |
 | Browser | `VITE_API_URL` | Express API base URL. Vite exposes this value publicly. |
 
@@ -120,7 +120,7 @@ Paths in this table use the `/api` prefix. Account sessions use an HTTP-only coo
 | PATCH | `/users/profile`, `/users/change-password` | Change account details or password. |
 | GET | `/dashboard/stats`, `/dashboard/activity`, `/dashboard/languages` | Read account-scoped statistics and chart data. |
 | POST | `/github/preview`, `/repositories/import` | Preview or import public repository metadata. |
-| GET | `/repositories`, `/repositories/:id`, `/repositories/:id/tree` | Search and browse owned repositories and their file trees. |
+| GET | `/repositories`, `/repositories/:id`, `/repositories/:id/branches`, `/repositories/:id/tree` | Browse owned repositories, branches, and file trees. Pass `branch` as a query parameter to select a tree. |
 | POST / PATCH / DELETE | `/repositories/:id/refresh`, `/repositories/:id/bookmark`, `/repositories/:id` | Refresh metadata, set a bookmark, or remove an import and its local reports. |
 | POST | `/analysis/run` | Queue an analysis and return its ID. |
 | GET | `/analysis/history`, `/analysis/:id/status`, `/analysis/:id` | Read history, poll progress, or load the report view. |
@@ -134,14 +134,14 @@ Paths in this table use the `/api` prefix. Account sessions use an HTTP-only coo
 | GET | `/admin/system-health`, `/admin/ai-usage`, `/admin/activity-logs` | Monitor dependencies, cached AI review counts, and administrative actions. |
 | GET | `/ai/review/:analysisId` | Read a previously cached optional review. |
 
-Flask exposes `GET /health` and authenticated `POST /api/analyze` on its local port. The existing optional AI provider endpoints remain in source while the browser pauses new requests.
+Flask exposes `GET /health` and authenticated `POST /api/analyze` on its local port. Express checks the service identity and shared key before reporting Python readiness. If a running Flask instance predates this check, restart that CodeInsight service before starting the backend.
 
 ## Known limitations
 
 - Public GitHub imports depend on GitHub API quota and complete tree responses.
 - Analysis coverage applies to supported JS, JSX, and Python files. Skipped or failed files reduce coverage. Scores and comparisons can be unavailable.
 - The local scheduler tracks active jobs in the Express process. Interrupted jobs are recovered as failed on backend restart.
-- Reports store up to 1,500 findings. The PDF presents up to 100 and JSON includes the stored report.
+- Reports store up to 1,500 findings and both exports use those stored findings. The PDF displays the GitHub login confirmed for the current configured connection, when available. Saved analyses do not record historical GitHub credential identity.
 - Deployment and live Gemini verification are outside this local completion pass.
 
 See the [resume and interview guide](docs/RESUME_AND_INTERVIEW.md) for a project description, technical bullets, architecture walkthrough, and 30 questions.

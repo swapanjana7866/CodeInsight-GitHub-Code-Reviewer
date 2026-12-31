@@ -72,11 +72,14 @@ export async function inspectBranch(input,requestedBranch,get=githubGet) {
   throw new ApiError(502,'GitHub returned an invalid branch revision');
  const listing=await fetchTree(owner,repositoryName,treeSHA,get);
  const sourceCounts={js:0,jsx:0,py:0};
+ const exclusions={};
  for(const file of listing.files) {
-  if(eligibleSource(file)&&file.size<=maxFileBytes) sourceCounts[file.path.slice(file.path.lastIndexOf('.')+1).toLowerCase()]++;
+  const reason=sourceExclusion(file)||(file.size>maxFileBytes?'File exceeds 200 KB':null);
+  if(reason) exclusions[reason]=(exclusions[reason]??0)+1;
+  else sourceCounts[file.path.slice(file.path.lastIndexOf('.')+1).toLowerCase()]++;
  }
  const supportedCount=sourceCounts.js+sourceCounts.jsx+sourceCounts.py;
- return {owner,repositoryName,defaultBranch,branch,commitSHA,treeSHA,sourceCounts,supportedCount,...listing};
+ return {owner,repositoryName,defaultBranch,branch,commitSHA,treeSHA,sourceCounts,supportedCount,exclusions,...listing};
 }
 
 function parseTree(data) {

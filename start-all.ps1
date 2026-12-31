@@ -46,11 +46,15 @@ function Start-ServiceIfNeeded($Name, $Port, $Url, $Folder, $Executable, $Argume
 }
 
 $python = Join-Path $PSScriptRoot 'analysis-service\.venv\Scripts\python.exe'
-Start-ServiceIfNeeded 'Python analysis' 5001 'http://127.0.0.1:5001/health' 'analysis-service' $python 'app.py' { param($body) ($body | ConvertFrom-Json).service -eq 'analysis' }
+Start-ServiceIfNeeded 'Python analysis' 5001 'http://127.0.0.1:5001/health' 'analysis-service' $python 'app.py' {
+    param($body)
+    $data = $body | ConvertFrom-Json
+    $data.service -eq 'analysis' -and $data.status -eq 'ok' -and $null -ne $data.authenticated
+}
 Start-ServiceIfNeeded 'Express backend' 5000 'http://localhost:5000/api/health' 'backend' 'node.exe' 'server.js' {
     param($body)
     $data = ($body | ConvertFrom-Json).data
     $data.backend -eq 'running' -and $data.mongodb -eq 'connected' -and $data.python -eq 'connected' -and
         $data.service -eq 'codeinsight-backend'
 } -CodeInsightBackend
-Start-ServiceIfNeeded 'Vite frontend' 5173 'http://localhost:5173' 'frontend' 'npm.cmd' 'run dev -- --host localhost --strictPort' { param($body) $body.Contains('/@vite/client') }
+Start-ServiceIfNeeded 'Vite frontend' 5173 'http://localhost:5173' 'frontend' 'npm.cmd' 'run dev -- --host localhost --strictPort --port 5173' { param($body) $body.Contains('/@vite/client') }

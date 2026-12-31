@@ -13,15 +13,21 @@ app=Flask(__name__)
 app.config['MAX_CONTENT_LENGTH']=6*1024*1024
 slots=BoundedSemaphore(2)
 
+def authenticated():
+    expected=os.getenv('ANALYSIS_SERVICE_KEY','')
+    provided=request.headers.get('X-Service-Key','')
+    return bool(expected and hmac.compare_digest(provided.encode(),expected.encode()))
+
 @app.get('/health')
 def health():
-    return jsonify(status='ok',service='analysis')
+    verified=authenticated()
+    if 'X-Service-Key' in request.headers and not verified:
+        return jsonify(error='Unauthorized service'),401
+    return jsonify(status='ok',service='analysis',authenticated=verified)
 
 @app.post('/api/analyze')
 def analyze():
-    expected=os.getenv('ANALYSIS_SERVICE_KEY','')
-    provided=request.headers.get('X-Service-Key','')
-    if not expected or not hmac.compare_digest(provided.encode(),expected.encode()):return jsonify(error='Unauthorized service'),401
+    if not authenticated():return jsonify(error='Unauthorized service'),401
     if not request.is_json:return jsonify(error='JSON body required'),415
     payload=request.get_json(silent=True)
     if not isinstance(payload,dict) or set(payload)!={'files'} or not isinstance(payload['files'],list) or len(payload['files'])>100:return jsonify(error='Invalid files payload'),400

@@ -18,12 +18,15 @@ def test_secret_is_redacted():
     assert any(x['ruleId']=='security/potential-secret' for x in result['findings'])
     assert 'synthetic_secret_value_12345' not in str(result)
 
-def test_flask_auth_and_limits():
+def test_flask_auth_and_limits(monkeypatch):
+    monkeypatch.setenv('ANALYSIS_SERVICE_KEY','test-service-key')
     c=app.test_client()
-    assert c.get('/health').status_code==200
+    assert c.get('/health').json['authenticated'] is False
+    assert c.get('/health',headers={'X-Service-Key':'wrong'}).status_code==401
     assert c.post('/api/analyze',json={'files':[]}).status_code==401
     key=os.getenv('ANALYSIS_SERVICE_KEY')
     headers={'X-Service-Key':key}
+    assert c.get('/health',headers=headers).json['authenticated'] is True
     response = c.post('/api/analyze', json={'files': [{
         'path': 'a.PY',
         'content': 'raise RuntimeError("Static analyzers must never execute source")',

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import axios from 'axios';
+import {pythonAnalyze} from './pythonAnalysis.service.js';
 import {Worker} from 'node:worker_threads';
 import Analysis from '../models/Analysis.js';
 import Report from '../models/Report.js';
@@ -14,7 +14,6 @@ export const working=['pending','fetching','analyzing','scoring'];
 const safeError=(error,fallback='Analysis failed; check service availability and retry')=>error instanceof ApiError?error.message:fallback;
 function check(signal){if(signal?.aborted)throw new ApiError(504,'Analysis timed out or was cancelled')}
 function jsAnalyze(files,signal){return new Promise((resolve,reject)=>{const worker=new Worker(new URL('./analysisWorker.js',import.meta.url),{workerData:{files},env:{},resourceLimits:{maxOldGenerationSizeMb:256,stackSizeMb:4}});let settled=false;const end=(error,value)=>{if(settled)return;settled=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);worker.terminate().catch(()=>{});error?reject(error):resolve(value)};const abort=()=>end(new ApiError(504,'Analysis timed out or was cancelled'));const timer=setTimeout(()=>end(new ApiError(504,'JavaScript analyzer timed out')),30000);signal?.addEventListener('abort',abort,{once:true});worker.on('message',m=>m.error?end(new ApiError(502,m.error)):end(null,m));worker.on('error',()=>end(new ApiError(502,'JavaScript analyzer failed')));worker.on('exit',()=>end(new ApiError(502,'JavaScript analyzer stopped before returning results')))})}
-async function pythonAnalyze(files,signal){if(!files.length)return {results:[]};const url=process.env.ANALYSIS_SERVICE_URL||'http://127.0.0.1:5001';try{const response=await axios.post(`${url}/api/analyze`,{files},{headers:{'X-Service-Key':process.env.ANALYSIS_SERVICE_KEY},timeout:25000,maxBodyLength:6*1024*1024,signal});if(!Array.isArray(response.data?.results)||response.data.results.length!==files.length)throw new Error('Invalid analysis response');return response.data}catch(error){const status=error.response?.status;if(status===401)throw new ApiError(502,'Python analysis service rejected the configured service key');if(status===400||status===413)throw new ApiError(502,'Python analysis service rejected the file batch');if(status===504||error.code==='ECONNABORTED')throw new ApiError(504,'Python analysis worker timed out');throw new ApiError(502,'Python analysis service unavailable or worker failed')}}
 function compactFinding(f){const description=String(f.description||'Finding').replace(/(['"`])[^'"`]{20,}\1/g,'[redacted]').slice(0,500);return {filePath:String(f.filePath||'').slice(0,300),line:Number(f.line)||1,column:Number(f.column)||1,ruleId:String(f.ruleId||'unknown').slice(0,100),category:String(f.category||'maintainability').slice(0,50),severity:String(f.severity||'low').toLowerCase(),description,improvement:String(f.improvement||'Review this finding.').slice(0,500),source:String(f.source||'static').slice(0,40),confidence:String(f.confidence||'medium').slice(0,20)}}
 export async function recoverInterruptedJobs(){await Analysis.updateMany({status:{$in:working}},{status:'failed',errorMessage:'Analysis interrupted by server restart',finishedAt:new Date()})}
 export async function startAnalysis(userId,repositoryId,requestedBranch,requestSignal) {
@@ -139,8 +138,10 @@ export async function processAnalysis(analysisId,{signal,snapshot,source:preflig
  console.info('[Analysis] Analyzer results',JSON.stringify({
   analysisId:String(analysisId),analyzedFiles:analyzed,failedFiles
  }));
- const coverage={totalTreeFiles:source.totalTreeFiles,supportedFiles:source.supportedCount,downloadedFiles:source.files.length,analyzedFiles:analyzed,failedFiles,skippedFiles:source.skipped,incompleteTree:source.incompleteTree,analyzerFailures:failures,percentage:source.supportedCount?Math.round(analyzed/source.supportedCount*1000)/10:null};
- const sumMetric=key=>analyzed?analyzedResults.reduce((sum,result)=>sum+(result.metrics?.[key]||0),0):null;
+ const coverage={totalTreeFiles:source.totalTreeFiles,supportedFiles:source.supportedCount,downloadedFiles:source.files.length,analyzedFiles:analyzed,failedFiles,skippedFiles:source.skipped,exclusions:source.exclusions,incompleteTree:source.incompleteTree,analyzerFailures:failures,percentage:source.supportedCount?Math.round(analyzed/source.supportedCount*1000)/10:null};
+ const sumMetric=key=>analyzed&&analyzedResults.every(result=>Number.isFinite(result.metrics?.[key]))
+  ? analyzedResults.reduce((sum,result)=>sum+result.metrics[key],0)
+  : null;
  const metrics={
   totalFiles:analyzed,totalLines:sumMetric('lines'),sourceLines:sumMetric('sourceLines'),
   blankLines:sumMetric('blankLines'),commentLines:sumMetric('commentLines'),
@@ -149,7 +150,7 @@ export async function processAnalysis(analysisId,{signal,snapshot,source:preflig
  const score=scoreAnalysis({findings,results,duplicates,coverage});
  metrics.averageComplexity=score.metrics.averageComplexity;
  metrics.maxNesting=score.metrics.maxNesting;
- metrics.documentedFunctions=analyzed?score.metrics.documentedFunctions:null;
+ metrics.documentedFunctions=sumMetric('documentedFunctions');
  const partial=source.incompleteTree||source.skipped.length>0||failedFiles>0;
  const errorMessage=emptyAnalysisMessage(source,analyzed,score.explanation.sourceLines,branch);
  const status=errorMessage?'failed':partial?'partially_completed':'completed';

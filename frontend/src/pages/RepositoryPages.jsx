@@ -76,5 +76,9 @@ function RepositoryDetailsContent({id}){
 {selectedTree&&<div className="metadata-row" aria-label="Supported source file counts">
  <span>JavaScript: {selectedTree.sourceCounts.js}</span><span>JSX: {selectedTree.sourceCounts.jsx}</span><span>Python: {selectedTree.sourceCounts.py}</span>
 </div>}
+{Object.keys(selectedTree?.exclusions||{}).length>0&&<details className="finding">
+ <summary>Why files are excluded</summary>
+ <ul>{Object.entries(selectedTree.exclusions).map(([reason,count])=><li key={reason}>{reason} ({count})</li>)}</ul>
+</details>}
 {selectedTree?.supportedCount===0&&!selectedTree.truncated&&<p role="status">No analyzable source files in this branch.</p>}
 {treeError&&<p role="alert" className="form-error">{treeError}</p>}{selectedTree?.truncated&&<p className="form-error">GitHub truncated this file tree. Coverage is incomplete.</p>}<div className="repo-toolbar"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search files" aria-label="Search files"/><select value={ext} onChange={e=>setExt(e.target.value)} aria-label="Filter extension"><option value="all">All files</option><option value=".js">.js</option><option value=".jsx">.jsx</option><option value=".py">.py</option></select></div>{Object.entries(groups).map(([folder,files])=><div className="file-folder" key={folder}><button onClick={()=>setOpen(x=>({...x,[folder]:!(x[folder]??true)}))} aria-expanded={open[folder]??true}>? {folder} <small>{files.length} files</small></button>{(open[folder]??true)&&<ul>{files.map(f=><li key={f.path}><span>{f.path}</span><small>{f.size} bytes</small></li>)}</ul>}</div>)}{selectedTree&&!visible.length&&<p className="muted">No files match your filter.</p>}</section><p className="muted">{selectedTree?.supportedCount>0&&!busy?<Link className="button" to={runPath}>Run Analysis</Link>:<button className="button" disabled>Run Analysis</button>}</p></>}</main>}

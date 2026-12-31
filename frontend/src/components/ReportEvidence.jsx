@@ -13,6 +13,9 @@ export default function ReportEvidence({report}){
   </dl>
   {coverage.incompleteTree&&<p className="field-note">GitHub returned an incomplete file tree.</p>}
   {(coverage.analyzerFailures||[]).map(({service,reason})=><p key={service} className="field-note">{service} - {reason}</p>)}
+  {Object.keys(coverage.exclusions||{}).length>0&&<details className="finding"><summary>Source exclusions</summary>
+   <ul>{Object.entries(coverage.exclusions).map(([reason,count])=><li key={reason}>{reason} ({count})</li>)}</ul>
+  </details>}
   <details className="finding"><summary>Scoring method</summary>
    <p>Version {report.scoreVersion||'unavailable'}. The overall score requires sufficient coverage and scored categories. Coverage threshold {value(explanation.minimumCoveragePercent,'%')}.</p>
    {explanation.excludedCategories?.length>0&&<p>Unavailable categories {explanation.excludedCategories.map(scoreLabel).join(', ')}.</p>}

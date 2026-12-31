@@ -1,5 +1,24 @@
 # CodeInsight progress
 
+## Local completion audit, 2026-12-31
+
+- [x] Checked repository URL validation, default branches, nested file discovery, exclusion counts, and source preflight. The explorer and new reports now expose exclusion counts.
+- [x] Fixed Python readiness to check the service key and split requests by encoded JSON size. Missing aggregate metrics now stay unavailable while measured zero is preserved. Scoring formulas and thresholds were retained.
+- [x] Checked authentication, cookies, CSRF, CORS, rate limits, session invalidation, report ownership, admin authorization, audit events, and interrupted-job recovery with automated tests.
+- [x] Kept local review independent and made new Gemini requests opt-in on the backend. Cached reviews remain accessible. Live Gemini was outside verification.
+- [ ] Exhaustive browser coverage of all signed-in screens and failure states remains open.
+
+| Verification | Result |
+| --- | --- |
+| Backend suite | 53 passed |
+| Python suite | 4 passed |
+| Frontend production build | Passed |
+| Windows startup | Default ports 5173/5000/5001, authenticated Flask readiness, duplicate backend exclusion, and startup after the test-owned backend exited passed with an isolated database. |
+| Chrome mobile smoke | Registration at 390 px, dark/light themes, protected-route redirect, and five signed-in routes passed with local test responses. |
+| Live JavaScript | `jonschlinkert/is-number`, branch `master`, 4 of 4 files, score 80.3, 18 findings |
+| Live Python | `pallets/markupsafe`, branch `main`, 11 of 12 files, score 91.1, 89 findings. One empty file was skipped. |
+| Live report workflow | GitHub import, tree, persistence, repeat analysis, PDF/JSON, history, comparison, ownership, cancellation, and admin operations passed in the Atlas test database. |
+
 ## Separate local and Gemini review views
 
 - Local findings and explanations remain visible by default. PDF and JSON exports still use their existing endpoints.
